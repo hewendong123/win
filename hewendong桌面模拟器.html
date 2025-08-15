@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Windows 桌面模拟器</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a73e8, #0d47a1);
+            position: relative;
+        }
+        
+        /* 动态壁纸 */
+        #desktopWallpaper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -1;
+        }
+        
+        /* 桌面图标 */
+        .desktop {
+            position: relative;
+            height: calc(100vh - 40px);
+            padding: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, 80px);
+            grid-auto-rows: minmax(80px, auto);
+            gap: 20px;
+        }
+        
+        .desktop-icon {
+            width: 80px;
+            text-align: center;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            padding: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-radius: 5px;
+            border: 1px solid transparent;
+        }
+        
+        .desktop-icon:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .desktop-icon.selected {
+            background-color: rgba(0, 120, 215, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        
+        .desktop-icon img {
+            width: 48px;
+            height: 48px;
+            margin-bottom: 5px;
+            object-fit: contain;
+        }
+        
+        /* 任务栏 */
+        .taskbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 40px;
+            background-color: rgba(30, 30, 30, 0.85);
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .start-button {
+            height: 32px;
+            padding: 0 15px;
+            background: linear-gradient(to bottom, #005eb8, #004080);
+            color: white;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .start-button:hover {
+            background: linear-gradient(to bottom, #0078d7, #005eb8);
+        }
+        
+        .taskbar-icons {
+            display: flex;
+            margin-left: 20px;
+            gap: 5px;
+        }
+        
+        .taskbar-icon {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background 0.2s;
+        }
+        
+        .taskbar-icon.active {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .taskbar-icon img {
+            width: 24px;
+            height: 24px;
+        }
+        
+        .time {
+            margin-left: auto;
+            padding: 0 15px;
+            font-size: 12px;
+            color: white;
+            text-align: center;
+        }
+        
+        /* 开始菜单 */
+        .start-menu {
+            position: fixed;
+            bottom: 40px;
+            left: 10px;
+            width: 400px;
+            height: 500px;
+            background: rgba(30, 30, 30, 0.9);
+            border-radius: 10px;
+            display: none;
+            flex-direction: column;
+            z-index: 1001;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+        
+        .start-menu-header {
+            padding: 20px;
+            background: linear-gradient(to right, #0078d7, #1a73e8);
+            color: white;
+        }
+        
+        .start-menu-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .start-menu-left {
+            width: 60px;
+            background: rgba(40, 40, 40, 0.8);
+            padding-top: 10px;
+        }
+        
+        .start-menu-left img {
+            width: 40px;
+            height: 40px;
+            margin: 10px;
+        }
+        
+        .start-menu-right {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+        }
+        
+        .start-menu-app {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            color: white;
+        }
+        
+        .start-menu-app:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .start-menu-app img {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 5px;
+        }
+        
+        /* 窗口样式 */
+        .window {
+            position: absolute;
+            min-width: 400px;
+            min-height: 300px;
+            background: rgba(240, 240, 240, 0.95);
+            border-radius: 8px;
+            display: none;
+            flex-direction: column;
+            z-index: 100;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .window.active {
+            z-index: 200;
+        }
+        
+        .window-header {
+            background: linear-gradient(to right, #0078d7, #1a73e8);
+            color: white;
+            padding: 10px 15px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+        }
+        
+        .window-controls {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .window-control {
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .window-control:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .window-content {
+            flex: 1;
+            padding: 15px;
+            overflow: auto;
+            background: #f0f0f0;
+        }
+        
+        /* 扫雷游戏 */
+        .minesweeper {
+            display: grid;
+            grid-template-columns: repeat(10, 30px);
+            gap: 2px;
+            margin-top: 10px;
+        }
+        
+        .minesweeper-cell {
+            width: 30px;
+            height: 30px;
+            background: #c0c0c0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border: 2px solid;
+            border-color: #fff #808080 #808080 #fff;
+            font-weight: bold;
+        }
+        
+        .minesweeper-cell.revealed {
+            border: 1px solid #808080;
+            background: #d3d3d3;
+        }
+        
+        /* 贪吃蛇游戏 */
+        #snakeGame {
+            border: 2px solid #333;
+            background: #000;
+        }
+        
+        /* 计算器样式 */
+        .calculator {
+            display: flex;
+            flex-direction: column;
+            width: 240px;
+            margin: 0 auto;
+        }
+        
+        .calculator-display {
+            height: 50px;
+            background-color: white;
+            border: 2px inset #dfdfdf;
+            margin-bottom: 10px;
+            padding: 5px;
+            text-align: right;
+            font-size: 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .calculator-history {
+            font-size: 12px;
+            color: #808080;
+            height: 16px;
+            overflow: hidden;
+        }
+        
+        .calculator-buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+        }
+        
+        .calculator-button {
+            height: 40px;
+            background-color: #e0e0e0;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+        
+        .calculator-button:hover {
+            background: #d0d0d0;
+        }
+        
+        .calculator-button.operator {
+            background-color: #f0a020;
+            color: white;
+        }
+        
+        .calculator-button.equals {
+            background-color: #0078d7;
+            color: white;
+        }
+        
+        .calculator-button.clear {
+            background-color: #d9534f;
+            color: white;
+        }
+        
+        /* 浏览器样式 */
+        .browser-content {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        
+        .browser-url-bar {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        
+        .browser-url-bar input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        
+        .browser-url-bar button {
+            padding: 8px 12px;
+            background: #0078d7;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            margin-left: 5px;
+            cursor: pointer;
+        }
+        
+        .browser-frame {
+            flex: 1;
+            border: 1px solid #ccc;
+            background: white;
+        }
+        
+        /* 图标位置 */
+        #icon-pc { top: 20px; left: 20px; }
+        #icon-docs { top: 20px; left: 120px; }
+        #icon-calc { top: 120px; left: 20px; }
+        #icon-game1 { top: 120px; left: 120px; }
+        #icon-game2 { top: 220px; left: 20px; }
+        #icon-browser { top: 220px; left: 120px; }
+        #icon-notepad { top: 320px; left: 20px; }
+    </style>
+</head>
+<body>
+    <!-- 动态必应壁纸 -->
+    <img id="desktopWallpaper" src="https://www.bing.com/th?id=OHR.BeralpsTurkey_ZH-CN9846275901_1920x1080.jpg&rf=LaDigue_1920x1080.jpg" alt="必应壁纸">
+    
+    <!-- 桌面图标 -->
+    <div class="desktop">
+        <div class="desktop-icon" id="icon-pc" onclick="openWindow('myComputerWindow')">
+            <img src="https://img.icons8.com/color/96/computer.png" alt="此电脑">
+            <div>此电脑</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-docs" onclick="openWindow('docsWindow')">
+            <img src="https://img.icons8.com/color/96/documents.png" alt="我的文档">
+            <div>我的文档</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-calc" onclick="openWindow('calculatorWindow')">
+            <img src="https://img.icons8.com/color/96/calculator.png" alt="计算器">
+            <div>计算器</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-game1" onclick="openWindow('minesweeperWindow')">
+            <img src="https://img.icons8.com/color/96/mine.png" alt="扫雷">
+            <div>扫雷</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-game2" onclick="openWindow('snakeWindow')">
+            <img src="https://img.icons8.com/color/96/snake.png" alt="贪吃蛇">
+            <div>贪吃蛇</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-browser" onclick="openWindow('browserWindow')">
+            <img src="https://img.icons8.com/color/96/internet.png" alt="浏览器">
+            <div>浏览器</div>
+        </div>
+        
+        <div class="desktop-icon" id="icon-notepad" onclick="openWindow('notepadWindow')">
+            <img src="https://img.icons8.com/color/96/note.png" alt="记事本">
+            <div>记事本</div>
+        </div>
+    </div>
+    
+    <!-- 任务栏 -->
+    <div class="taskbar">
+        <div class="start-button" onclick="toggleStartMenu()">
+            <i class="fab fa-windows" style="margin-right: 8px;"></i>
+            开始
+        </div>
+        <div class="taskbar-icons">
+            <div class="taskbar-icon active" onclick="openWindow('myComputerWindow')">
+                <img src="https://img.icons8.com/color/48/computer.png" alt="此电脑">
+            </div>
+            <div class="taskbar-icon" onclick="openWindow('browserWindow')">
+                <img src="https://img.icons8.com/color/48/internet.png" alt="浏览器">
+            </div>
+            <div class="taskbar-icon" onclick="openWindow('calculatorWindow')">
+                <img src="https://img.icons8.com/color/48/calculator.png" alt="计算器">
+            </div>
+        </div>
+        <div class="time" id="clock">
+            <div id="time">00:00</div>
+            <div id="date">2023年1月1日</div>
+        </div>
+    </div>
+    
+    <!-- 开始菜单 -->
+    <div class="start-menu" id="startMenu">
+        <div class="start-menu-header">
+            <h3>Windows 模拟器</h3>
+            <p>user@desktop</p>
+        </div>
+        <div class="start-menu-content">
+            <div class="start-menu-left">
+                <img src="https://img.icons8.com/color/96/user.png" alt="用户">
+                <img src="https://img.icons8.com/color/96/settings.png" alt="设置">
+            </div>
+            <div class="start-menu-right">
+                <div class="start-menu-app" onclick="openWindow('myComputerWindow')">
+                    <img src="https://img.icons8.com/color/96/computer.png" alt="此电脑">
+                    <span>此电脑</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('browserWindow')">
+                    <img src="https://img.icons8.com/color/96/internet.png" alt="浏览器">
+                    <span>浏览器</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('docsWindow')">
+                    <img src="https://img.icons8.com/color/96/documents.png" alt="文档">
+                    <span>我的文档</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('calculatorWindow')">
+                    <img src="https://img.icons8.com/color/96/calculator.png" alt="计算器">
+                    <span>计算器</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('minesweeperWindow')">
+                    <img src="https://img.icons8.com/color/96/mine.png" alt="扫雷">
+                    <span>扫雷</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('snakeWindow')">
+                    <img src="https://img.icons8.com/color/96/snake.png" alt="贪吃蛇">
+                    <span>贪吃蛇</span>
+                </div>
+                <div class="start-menu-app" onclick="openWindow('notepadWindow')">
+                    <img src="https://img.icons8.com/color/96/note.png" alt="记事本">
+                    <span>记事本</span>
+                </div>
+                <div class="start-menu-app" onclick="shutdown()">
+                    <img src="https://img.icons8.com/color/96/shutdown.png" alt="关机">
+                    <span>关机</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 此电脑窗口 -->
+    <div class="window" id="myComputerWindow">
+        <div class="window-header">
+            <span>此电脑</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('myComputerWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('myComputerWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <h3>存储设备</h3>
+            <div class="my-computer-content">
+                <div class="my-computer-item" onclick="alert('打开本地磁盘(C:)')">
+                    <img src="https://img.icons8.com/color/96/hard-drive.png">
+                    <div>本地磁盘(C:)</div>
+                </div>
+                <div class="my-computer-item" onclick="alert('打开本地磁盘(D:)')">
+                    <img src="https://img.icons8.com/color/96/hard-drive.png">
+                    <div>本地磁盘(D:)</div>
+                </div>
+                <div class="my-computer-item" onclick="alert('打开DVD驱动器(E:)')">
+                    <img src="https://img.icons8.com/color/96/cd.png">
+                    <div>DVD驱动器(E:)</div>
+                </div>
+                <div class="my-computer-item" onclick="alert('打开控制面板')">
+                    <img src="https://img.icons8.com/color/96/control-panel.png">
+                    <div>控制面板</div>
+                </div>
+            </div>
+            
+            <h3 style="margin-top: 20px;">设备和驱动器</h3>
+            <div class="my-computer-content">
+                <div class="my-computer-item" onclick="alert('打开USB驱动器(F:)')">
+                    <img src="https://img.icons8.com/color/96/usb.png">
+                    <div>USB驱动器(F:)</div>
+                </div>
+                <div class="my-computer-item" onclick="alert('打开网络位置')">
+                    <img src="https://img.icons8.com/color/96/network.png">
+                    <div>网络位置</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 浏览器窗口 -->
+    <div class="window" id="browserWindow">
+        <div class="window-header">
+            <span>浏览器 - 百度</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('browserWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('browserWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <div class="browser-content">
+                <div class="browser-url-bar">
+                    <input type="text" id="urlInput" value="https://www.baidu.com">
+                    <button onclick="navigate()">前往</button>
+                </div>
+                <div class="browser-frame">
+                    <iframe id="browserFrame" src="https://www.baidu.com" style="width:100%;height:100%;border:none;"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 计算器窗口 -->
+    <div class="window" id="calculatorWindow">
+        <div class="window-header">
+            <span>计算器</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('calculatorWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('calculatorWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <div class="calculator">
+                <div class="calculator-display">
+                    <div class="calculator-history" id="calcHistory"></div>
+                    <div id="calcDisplay">0</div>
+                </div>
+                <div class="calculator-buttons">
+                    <div class="calculator-button clear" onclick="clearCalculator()">C</div>
+                    <div class="calculator-button operator" onclick="appendToCalc('/')">/</div>
+                    <div class="calculator-button operator" onclick="appendToCalc('*')">×</div>
+                    <div class="calculator-button" onclick="backspaceCalc()">←</div>
+                    
+                    <div class="calculator-button" onclick="appendToCalc('7')">7</div>
+                    <div class="calculator-button" onclick="appendToCalc('8')">8</div>
+                    <div class="calculator-button" onclick="appendToCalc('9')">9</div>
+                    <div class="calculator-button operator" onclick="appendToCalc('-')">-</div>
+                    
+                    <div class="calculator-button" onclick="appendToCalc('4')">4</div>
+                    <div class="calculator-button" onclick="appendToCalc('5')">5</div>
+                    <div class="calculator-button" onclick="appendToCalc('6')">6</div>
+                    <div class="calculator-button operator" onclick="appendToCalc('+')">+</div>
+                    
+                    <div class="calculator-button" onclick="appendToCalc('1')">1</div>
+                    <div class="calculator-button" onclick="appendToCalc('2')">2</div>
+                    <div class="calculator-button" onclick="appendToCalc('3')">3</div>
+                    <div class="calculator-button equals" onclick="calculate()">=</div>
+                    
+                    <div class="calculator-button" onclick="appendToCalc('0')" style="grid-column: span 2;">0</div>
+                    <div class="calculator-button" onclick="appendToCalc('.')">.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 扫雷游戏窗口 -->
+    <div class="window" id="minesweeperWindow">
+        <div class="window-header">
+            <span>扫雷</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('minesweeperWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('minesweeperWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <div style="text-align:center;margin-bottom:15px;">
+                <button onclick="initMinesweeper()">开始新游戏</button>
+                <div>剩余地雷: <span id="minesCount">10</span></div>
+            </div>
+            <div class="minesweeper" id="minesweeperBoard">
+                <!-- 扫雷网格由JS生成 -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- 贪吃蛇游戏窗口 -->
+    <div class="window" id="snakeWindow">
+        <div class="window-header">
+            <span>贪吃蛇</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('snakeWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('snakeWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <div style="text-align:center;margin-bottom:15px;">
+                <button onclick="startSnakeGame()">开始游戏</button>
+                <div>得分: <span id="snakeScore">0</span></div>
+            </div>
+            <canvas id="snakeGame" width="400" height="300"></canvas>
+        </div>
+    </div>
+    
+    <!-- 记事本窗口 -->
+    <div class="window" id="notepadWindow">
+        <div class="window-header">
+            <span>记事本</span>
+            <div class="window-controls">
+                <div class="window-control" onclick="minimizeWindow('notepadWindow')">-</div>
+                <div class="window-control" onclick="closeWindow('notepadWindow')">×</div>
+            </div>
+        </div>
+        <div class="window-content">
+            <textarea id="notepadText" style="width:100%;height:100%;border:none;resize:none;padding:5px;font-family:Consolas, monospace;font-size:14px;">
+欢迎使用记事本！
+这是一个简单的文本编辑器。
+
+您可以在这里输入任何文本内容。
+            </textarea>
+        </div>
+    </div>
+    
+    <script>
+        // 全局变量
+        let currentValue = '0';
+        let previousValue = '';
+        let operation = null;
+        let resetScreen = false;
+        let activeWindow = null;
+        let draggedWindow = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let minesweeperBoard = [];
+        let snakeGame = null;
+        let snake = [];
+        let food = {};
+        let direction = 'right';
+        let snakeScore = 0;
+        let gameInterval = null;
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            updateClock();
+            setInterval(updateClock, 1000);
+            
+            // 初始化扫雷游戏
+            initMinesweeper();
+            
+            // 初始化贪吃蛇游戏
+            initSnakeGame();
+            
+            // 窗口拖动功能
+            document.querySelectorAll('.window-header').forEach(header => {
+                header.addEventListener('mousedown', startDrag);
+            });
+            
+            document.addEventListener('mousemove', dragWindow);
+            document.addEventListener('mouseup', stopDrag);
+            
+            // 点击空白处关闭开始菜单
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.start-button') && !e.target.closest('.start-menu')) {
+                    document.getElementById('startMenu').style.display = 'none';
+                }
+                
+                // 清除桌面图标选择
+                if (!e.target.closest('.desktop-icon')) {
+                    document.querySelectorAll('.desktop-icon').forEach(icon => {
+                        icon.classList.remove('selected');
+                    });
+                }
+            });
+            
+            // 桌面图标选择
+            document.querySelectorAll('.desktop-icon').forEach(icon => {
+                icon.addEventListener('click', function(e) {
+                    // 清除其他图标选择
+                    document.querySelectorAll('.desktop-icon').forEach(otherIcon => {
+                        if (otherIcon !== icon) {
+                            otherIcon.classList.remove('selected');
+                        }
+                    });
+                    
+                    // 切换当前图标选择状态
+                    icon.classList.toggle('selected');
+                });
+            });
+            
+            // 加载新的必应壁纸
+            loadBingWallpaper();
+        });
+        
+        // 加载必应壁纸
+        function loadBingWallpaper() {
+            // 使用必应壁纸API获取每日图片:cite[8]
+            fetch('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.images && data.images.length > 0) {
+                        const image = data.images[0];
+                        const imageUrl = 'https://www.bing.com' + image.url;
+                        document.getElementById('desktopWallpaper').src = imageUrl;
+                    }
+                })
+                .catch(error => {
+                    console.error('无法加载必应壁纸:', error);
+                    // 使用默认壁纸
+                    document.getElementById('desktopWallpaper').src = 'https://www.bing.com/th?id=OHR.BeralpsTurkey_ZH-CN9846275901_1920x1080.jpg&rf=LaDigue_1920x1080.jpg';
+                });
+        }
+        
+        // 时钟更新
+        function updateClock() {
+            const now = new Date();
+            const hours = now.getHours().toString().padStart(2, '0');
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            const year = now.getFullYear();
+            const month = (now.getMonth() + 1).toString().padStart(2, '0');
+            const day = now.getDate().toString().padStart(2, '0');
+            
+            document.getElementById('time').textContent = `${hours}:${minutes}`;
+            document.getElementById('date').textContent = `${year}年${month}月${day}日`;
+        }
+        
+        // 开始菜单
+        function toggleStartMenu() {
+            const menu = document.getElementById('startMenu');
+            if (menu.style.display === 'block') {
+                menu.style.display = 'none';
+            } else {
+                menu.style.display = 'block';
+            }
+        }
+        
+        // 关机功能
+        function shutdown() {
+            if (confirm('确实要关闭计算机吗?')) {
+                alert('Windows 正在关闭...');
+                document.getElementById('startMenu').style.display = 'none';
+            }
+        }
+        
+        // 窗口管理
+        function openWindow(windowId) {
+            const window = document.getElementById(windowId);
+            window.style.display = 'flex';
+            
+            // 设置窗口位置
+            if (!window.style.left || !window.style.top) {
+                const randomLeft = Math.floor(Math.random() * 200) + 50;
+                const randomTop = Math.floor(Math.random() * 200) + 50;
+                window.style.left = `${randomLeft}px`;
+                window.style.top = `${randomTop}px`;
+            }
+            
+            // 激活窗口
+            if (activeWindow) {
+                activeWindow.classList.remove('active');
+            }
+            window.classList.add('active');
+            activeWindow = window;
+            
+            // 更新任务栏图标状态
+            document.querySelectorAll('.taskbar-icon').forEach(icon => {
+                icon.classList.remove('active');
+            });
+        }
+        
+        function closeWindow(windowId) {
+            document.getElementById(windowId).style.display = 'none';
+        }
+        
+        function minimizeWindow(windowId) {
+            document.getElementById(windowId).style.display = 'none';
+        }
+        
+        // 浏览器导航
+        function navigate() {
+            const url = document.getElementById('urlInput').value;
+            const frame = document.getElementById('browserFrame');
+            
+            // 确保URL有协议前缀
+            let fullUrl = url;
+            if (!/^https?:\/\//i.test(url)) {
+                fullUrl = 'https://' + url;
+                document.getElementById('urlInput').value = fullUrl;
+            }
+            
+            frame.src = fullUrl;
+        }
+        
+        // 窗口拖动功能
+        function startDrag(e) {
+            draggedWindow = e.target.closest('.window');
+            if (!draggedWindow) return;
+            
+            // 激活窗口
+            if (activeWindow) {
+                activeWindow.classList.remove('active');
+            }
+            draggedWindow.classList.add('active');
+            activeWindow = draggedWindow;
+            
+            const rect = draggedWindow.getBoundingClientRect();
+            dragOffsetX = e.clientX - rect.left;
+            dragOffsetY = e.clientY - rect.top;
+            
+            e.preventDefault();
+        }
+        
+        function dragWindow(e) {
+            if (!draggedWindow) return;
+            
+            draggedWindow.style.left = (e.clientX - dragOffsetX) + 'px';
+            draggedWindow.style.top = (e.clientY - dragOffsetY) + 'px';
+        }
+        
+        function stopDrag() {
+            draggedWindow = null;
+        }
+        
+        // 计算器功能
+        function appendToCalc(value) {
+            if (currentValue === '0' || resetScreen) {
+                currentValue = '';
+                resetScreen = false;
+            }
+            
+            // 防止多个小数点
+            if (value === '.' && currentValue.includes('.')) return;
+            
+            currentValue += value;
+            updateCalcDisplay();
+        }
+        
+        function clearCalculator() {
+            currentValue = '0';
+            previousValue = '';
+            operation = null;
+            updateCalcDisplay();
+            document.getElementById('calcHistory').textContent = '';
+        }
+        
+        function backspaceCalc() {
+            if (currentValue.length === 1 || (currentValue.length === 2 && currentValue.startsWith('-'))) {
+                currentValue = '0';
+            } else {
+                currentValue = currentValue.slice(0, -1);
+            }
+            updateCalcDisplay();
+        }
+        
+        function setOperation(op) {
+            if (operation !== null) calculate();
+            previousValue = currentValue;
+            operation = op;
+            resetScreen = true;
+            document.getElementById('calcHistory').textContent = `${previousValue} ${operation}`;
+        }
+        
+        function calculate() {
+            if (operation === null || resetScreen) return;
+            
+            let result;
+            const prev = parseFloat(previousValue);
+            const current = parseFloat(currentValue);
+            
+            if (isNaN(prev) || isNaN(current)) return;
+            
+            switch (operation) {
+                case '+':
+                    result = prev + current;
+                    break;
+                case '-':
+                    result = prev - current;
+                    break;
+                case '*':
+                    result = prev * current;
+                    break;
+                case '/':
+                    result = prev / current;
+                    break;
+                default:
+                    return;
+            }
+            
+            currentValue = result.toString();
+            operation = null;
+            updateCalcDisplay();
+            document.getElementById('calcHistory').textContent = '';
+        }
+        
+        function updateCalcDisplay() {
+            document.getElementById('calcDisplay').textContent = currentValue;
+        }
+        
+        // 为计算器按钮添加操作
+        document.querySelectorAll('.calculator-button').forEach(button => {
+            const value = button.textContent;
+            if (['+', '-', '×', '/'].includes(value)) {
+                button.addEventListener('click', () => setOperation(value === '×' ? '*' : value));
+            }
+        });
+        
+        // 扫雷游戏
+        function initMinesweeper() {
+            const board = document.getElementById('minesweeperBoard');
+            board.innerHTML = '';
+            minesweeperBoard = [];
+            
+            const rows = 10;
+            const cols = 10;
+            const minesCount = 10;
+            
+            // 初始化棋盘
+            for (let i = 0; i < rows; i++) {
+                minesweeperBoard[i] = [];
+                for (let j = 0; j < cols; j++) {
+                    minesweeperBoard[i][j] = {
+                        isMine: false,
+                        revealed: false,
+                        adjacentMines: 0
+                    };
+                    
+                    const cell = document.createElement('div');
+                    cell.className = 'minesweeper-cell';
+                    cell.dataset.row = i;
+                    cell.dataset.col = j;
+                    cell.addEventListener('click', () => revealCell(i, j));
+                    
+                    board.appendChild(cell);
+                }
+            }
+            
+            // 随机放置地雷
+            let minesPlaced = 0;
+            while (minesPlaced < minesCount) {
+                const row = Math.floor(Math.random() * rows);
+                const col = Math.floor(Math.random() * cols);
+                
+                if (!minesweeperBoard[row][col].isMine) {
+                    minesweeperBoard[row][col].isMine = true;
+                    minesPlaced++;
+                    
+                    // 更新相邻单元格的地雷计数
+                    for (let i = Math.max(0, row - 1); i <= Math.min(rows - 1, row + 1); i++) {
+                        for (let j = Math.max(0, col - 1); j <= Math.min(cols - 1, col + 1); j++) {
+                            if (i !== row || j !== col) {
+                                minesweeperBoard[i][j].adjacentMines++;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 更新剩余地雷数
+            document.getElementById('minesCount').textContent = minesCount;
+        }
+        
+        function revealCell(row, col) {
+            const cell = minesweeperBoard[row][col];
+            if (cell.revealed) return;
+            
+            cell.revealed = true;
+            const cellElement = document.querySelector(`.minesweeper-cell[data-row="${row}"][data-col="${col}"]`);
+            cellElement.classList.add('revealed');
+            
+            if (cell.isMine) {
+                cellElement.textContent = '💣';
+                alert('游戏结束！你踩到了地雷！');
+                initMinesweeper();
+            } else {
+                if (cell.adjacentMines > 0) {
+                    cellElement.textContent = cell.adjacentMines;
+                    
+                    // 设置不同数字的颜色
+                    const colors = ['blue', 'green', 'red', 'purple', 'maroon', 'turquoise', 'black', 'gray'];
+                    if (cell.adjacentMines <= 8) {
+                        cellElement.style.color = colors[cell.adjacentMines - 1];
+                    }
+                } else {
+                    // 如果相邻地雷数为0，则递归揭示周围的单元格
+                    for (let i = Math.max(0, row - 1); i <= Math.min(9, row + 1); i++) {
+                        for (let j = Math.max(0, col - 1); j <= Math.min(9, col + 1); j++) {
+                            if (!minesweeperBoard[i][j].revealed) {
+                                revealCell(i, j);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 贪吃蛇游戏
+        function initSnakeGame() {
+            const canvas = document.getElementById('snakeGame');
+            snakeGame = canvas.getContext('2d');
+            
+            // 初始化蛇
+            snake = [
+                {x: 200, y: 150},
+                {x: 190, y: 150},
+                {x: 180, y: 150},
+                {x: 170, y: 150},
+                {x: 160, y: 150}
+            ];
+            
+            // 初始化食物
+            generateFood();
+            
+            // 初始化分数
+            snakeScore = 0;
+            document.getElementById('snakeScore').textContent = snakeScore;
+            
+            // 键盘控制
+            document.addEventListener('keydown', changeDirection);
+        }
+        
+        function startSnakeGame() {
+            if (gameInterval) clearInterval(gameInterval);
+            initSnakeGame();
+            gameInterval = setInterval(drawSnake, 100);
+        }
+        
+        function drawSnake() {
+            // 清空画布
+            snakeGame.fillStyle = 'black';
+            snakeGame.fillRect(0, 0, 400, 300);
+            
+            // 绘制食物
+            snakeGame.fillStyle = 'red';
+            snakeGame.fillRect(food.x, food.y, 10, 10);
+            
+            // 绘制蛇
+            snake.forEach((segment, index) => {
+                if (index === 0) {
+                    snakeGame.fillStyle = 'green'; // 蛇头
+                } else {
+                    snakeGame.fillStyle = 'lightgreen'; // 蛇身
+                }
+                snakeGame.fillRect(segment.x, segment.y, 10, 10);
+                
+                // 蛇身边框
+                snakeGame.strokeStyle = 'darkgreen';
+                snakeGame.strokeRect(segment.x, segment.y, 10, 10);
+            });
+            
+            // 移动蛇
+            const head = {x: snake[0].x, y: snake[0].y};
+            
+            switch(direction) {
+                case 'up': head.y -= 10; break;
+                case 'down': head.y += 10; break;
+                case 'left': head.x -= 10; break;
+                case 'right': head.x += 10; break;
+            }
+            
+            // 检查是否撞墙
+            if (head.x < 0 || head.x >= 400 || head.y < 0 || head.y >= 300) {
+                clearInterval(gameInterval);
+                alert('游戏结束！撞墙了！');
+                return;
+            }
+            
+            // 检查是否撞到自己
+            for (let i = 0; i < snake.length; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) {
+                    clearInterval(gameInterval);
+                    alert('游戏结束！撞到自己了！');
+                    return;
+                }
+            }
+            
+            // 添加新头部
+            snake.unshift(head);
+            
+            // 检查是否吃到食物
+            if (head.x === food.x && head.y === food.y) {
+                snakeScore += 10;
+                document.getElementById('snakeScore').textContent = snakeScore;
+                generateFood();
+            } else {
+                // 如果没吃到食物，移除尾部
+                snake.pop();
+            }
+        }
+        
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * 39) * 10,
+                y: Math.floor(Math.random() * 29) * 10
+            };
+        }
+        
+        function changeDirection(e) {
+            const key = e.key;
+            const goingUp = direction === 'up';
+            const goingDown = direction === 'down';
+            const goingLeft = direction === 'left';
+            const goingRight = direction === 'right';
+            
+            if (key === 'ArrowUp' && !goingDown) direction = 'up';
+            if (key === 'ArrowDown' && !goingUp) direction = 'down';
+            if (key === 'ArrowLeft' && !goingRight) direction = 'left';
+            if (key === 'ArrowRight' && !goingLeft) direction = 'right';
+        }
+    </script>
+</body>
+</html>
